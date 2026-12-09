@@ -10,8 +10,14 @@ It should contain the names of the domains to integrate over.
 Single, `String`, or collections; `Set{String}`, `AbstractVector{String}`, or `NTuple{N,String}`
 inputs are supported. If `domains=nothing`, all domains are integrated. 
 
-**Note**: This integrator will currently only run sequentially even if a 
-threaded assembly is setup with [`setup_domainbuffer`](@ref)
+Running the integrator threaded requires implementing the following methods:
+* `FerriteAssembly.can_thread(::Integrator, val::V) = true` (defaults to false for `V=Any`)
+* `FerriteAssembly.create_local(val::V)`: Return a copy of `val` that can be accumulated separately
+* `FerriteAssembly.gather!(base::V, task::V)`: Add the contribution from `task` to `base`, and reset 
+   (typically to zero) `task`.
+* `FerriteAssembly.scatter!(task::V, base::V)`: Add any information from the `base` to `task` before
+  starting to add values to `task`: Normally, this is a no-op and can be implemented as
+  `FerriteAssembly.scatter!(::V, ::V) = nothing`
 """
 struct Integrator{T,D<:Union{Nothing,Set{String}}}
     val::T
@@ -21,9 +27,18 @@ Integrator(val; domains=nothing) = Integrator(val, domains)
 Integrator(val, domains::Union{AbstractVector{String},NTuple{<:Any,String}}) = Integrator(val, Set(domains))
 Integrator(val, domain::String) = Integrator(val, Set((domain,)))
 # Properties:
-can_thread(::Integrator) = false # Might support in future, but requires user-facing interface 
+can_thread(ig::Integrator) = can_thread(ig, ig.val)
 skip_this_domain(::Integrator{<:Any,Nothing}, ::String) = false
 skip_this_domain(ig::Integrator{<:Any,<:Set}, name::String) = name ∉ ig.domains
+
+# Threading
+# Default to false, user can overload for their `T`, but then should implement
+# FerriteAssembly.create_local, FerriteAssembly.gather!, and `FerriteAssembly.scatter!`,
+# where the latter usually is a no-op.
+can_thread(::Integrator, ::Any) = false
+create_local(ig::Integrator) = Integrator(create_local(ig.val), ig.domains)
+scatter!(task::Integrator, base::Integrator) = scatter!(task.val, base.val)
+gather!(base::Integrator, task::Integrator) = gather!(base.val, task.val)
 
 """
     integrate_cell!(val, cell_state, ae, material, cv, cellbuffer)
