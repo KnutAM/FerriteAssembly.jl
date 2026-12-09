@@ -122,11 +122,13 @@ work!(Integrator(vals_threaded), domain_threaded; a=a);
 
 # And test that we get the same results
 using Test
+Test.print_test_results( #hide
 @testset "threaded" begin
     @test vals_threaded.volume ≈ vals.volume
     @test vals_threaded.u ≈ vals.u
     @test vals_threaded.v ≈ vals.v
 end
+) #hide
 
 # And as a small trick to check that it actually ran threaded, we re-implement the scatter to 
 # add 1 to the volume for each local, such that we should get volume + number of tasks
@@ -136,8 +138,9 @@ end
 vals_dummy = AvgValues()
 work!(Integrator(vals_dummy), domain_threaded; a=a);
 @show vals_dummy.volume - vals.volume
+
 # Which matches the number of tasks (internal function)
-@show FerriteAssembly.get_num_tasks(domain_threaded)
+@test FerriteAssembly.get_num_tasks(domain_threaded) ≈ (vals_dummy.volume - vals.volume)
 
 # Before ending, we reset to not keep this stupid definition around :) 
 FerriteAssembly.scatter!(::AvgValues, ::AvgValues) = nothing
