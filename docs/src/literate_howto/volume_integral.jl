@@ -122,13 +122,12 @@ work!(Integrator(vals_threaded), domain_threaded; a=a);
 
 # And test that we get the same results
 using Test
-Test.print_test_results( #hide
 @testset "threaded" begin
     @test vals_threaded.volume ≈ vals.volume
     @test vals_threaded.u ≈ vals.u
     @test vals_threaded.v ≈ vals.v
 end
-) #hide
+nothing #hide
 
 # And as a small trick to check that it actually ran threaded, we re-implement the scatter to 
 # add 1 to the volume for each local, such that we should get volume + number of tasks
