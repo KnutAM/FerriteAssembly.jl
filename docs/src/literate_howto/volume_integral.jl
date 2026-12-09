@@ -114,7 +114,7 @@ FerriteAssembly.can_thread(::Integrator, ::AvgValues) = true
 # Now we can simply specify that our domain buffer should be threaded
 domain_threaded = setup_domainbuffer(DomainSpec(dh, nothing, (u=cv_scalar, v=cv_vector)); threading = true);
 
-# Create a new AvgValues (to allow comparision with the previous)
+# Create a new AvgValues (to allow comparison with the previous)
 vals_threaded = AvgValues()
 
 # And perform the integration
