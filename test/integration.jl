@@ -11,6 +11,21 @@ module TestIntegrators
         FerriteAssembly.integrate_facet!(val.integrator, ae, nothing, fv, buffer)
     end
 
+    # Re-implement SimpleIntegrator, but with the general Integrator interface, supporting multithreading
+    struct MyThreadedIntegrand{SI<:SimpleIntegrator}
+        integrator::SI
+    end
+    function FerriteAssembly.integrate_cell!(val::MyThreadedIntegrand, cell_state, ae, _, cv, cellbuffer)
+        FerriteAssembly.integrate_cell!(val.integrator, cell_state, ae, nothing, cv, cellbuffer)
+    end
+    function FerriteAssembly.integrate_facet!(val::MyThreadedIntegrand, ae, _, fv, buffer)
+        FerriteAssembly.integrate_facet!(val.integrator, ae, nothing, fv, buffer)
+    end
+    FerriteAssembly.create_local(val::MyThreadedIntegrand) = MyThreadedIntegrand(FerriteAssembly.create_local(val.integrator))
+    FerriteAssembly.scatter!(::MyThreadedIntegrand, ::MyThreadedIntegrand) = nothing # no-op
+    FerriteAssembly.gather!(base::MyThreadedIntegrand, task::MyThreadedIntegrand) = FerriteAssembly.gather!(base.integrator, task.integrator)
+    FerriteAssembly.can_thread(::Integrator, ::MyThreadedIntegrand) = true
+
     # Minimal non-1-based AbstractVector, used to test that _copydofs! rejects
     # global solution vectors without one-based indexing (BUG-009 follow-up).
     # Not using OffsetArrays.jl since it is not a project dependency.
@@ -24,7 +39,7 @@ module TestIntegrators
     Base.IndexStyle(::Type{<:OffsetVec}) = IndexLinear()
 end
 
-import .TestIntegrators: MySimpleIntegrand, OffsetVec
+import .TestIntegrators: MySimpleIntegrand, MyThreadedIntegrand, OffsetVec
 
 @testset "Integration" begin
     function solve_problem(dh, ch, buffer; Δt=NaN)
@@ -233,17 +248,24 @@ import .TestIntegrators: MySimpleIntegrand, OffsetVec
             @test ∇p_avg ≈ Vec((1.0/lx, 0.0)) # T=0 (left) and T=1 (right)
             
             # Calculate values from above, but together as a heterogeneous tuple
-            tuple_integrator = SimpleIntegrator((u, ∇u, state)->(1.0, u[:p], symmetric(∇u[:u])), (0.0, 0.0, zero(SymmetricTensor{2,2})))
+            create_tuple_integrator() = SimpleIntegrator((u, ∇u, state)->(1.0, u[:p], symmetric(∇u[:u])), (0.0, 0.0, zero(SymmetricTensor{2,2})))
+            tuple_integrator = create_tuple_integrator()
             work!(tuple_integrator, buffer; a=a)
             @test area_integrator.val ≈ tuple_integrator.val[1]
             @test p_integrator.val ≈ tuple_integrator.val[2]
             @test ∇u_integrator.val ≈ tuple_integrator.val[3]
 
             # Do the same test, but using Integrator with MySimpleIntegrand
-            simple_integrator = SimpleIntegrator((u, ∇u, state)->(1.0, u[:p], symmetric(∇u[:u])), (0.0, 0.0, zero(SymmetricTensor{2,2})))
+            simple_integrator = create_tuple_integrator()
             integrator = Integrator(MySimpleIntegrand(simple_integrator))
             work!(integrator, buffer; a=a)
             @test all(simple_integrator.val .≈ tuple_integrator.val)
+
+            # Do the same test, but using Integrator with MyThreadedIntegrand
+            simple_integrator2 = create_tuple_integrator()
+            threaded_integrator = Integrator(MyThreadedIntegrand(simple_integrator2))
+            work!(threaded_integrator, buffer; a=a)
+            @test all(simple_integrator2.val .≈ tuple_integrator.val)
         end
 
         test_poroelasticity(;threading=Val(false))
@@ -304,6 +326,12 @@ import .TestIntegrators: MySimpleIntegrand, OffsetVec
             v1_fullintegrator = Integrator(MySimpleIntegrand(SimpleIntegrator(Returns(1.0), 0.0)); domains="d1")
             work!(v1_fullintegrator, buffer)
             @test v1_fullintegrator.val.integrator.val ≈ v1
+
+            # And finally check with the threaded Integrator version
+            v1_threadedintegrator = Integrator(MyThreadedIntegrand(SimpleIntegrator(Returns(1.0), 0.0)); domains="d1")
+            work!(v1_threadedintegrator, buffer)
+            @test v1_threadedintegrator.val.integrator.val ≈ v1
+
         end
     
         test_multidomain_heatflow(;threading=Val(false))
