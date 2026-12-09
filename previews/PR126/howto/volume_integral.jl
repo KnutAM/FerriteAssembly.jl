@@ -81,6 +81,7 @@ using Test
     @test vals_threaded.u ≈ vals.u
     @test vals_threaded.v ≈ vals.v
 end
+nothing #hide
 
 function FerriteAssembly.scatter!(task::AvgValues, ::AvgValues)
     task.volume = 1
@@ -89,7 +90,7 @@ vals_dummy = AvgValues()
 work!(Integrator(vals_dummy), domain_threaded; a=a);
 @show vals_dummy.volume - vals.volume
 
-@show FerriteAssembly.get_num_tasks(domain_threaded)
+@test FerriteAssembly.get_num_tasks(domain_threaded) ≈ (vals_dummy.volume - vals.volume)
 
 FerriteAssembly.scatter!(::AvgValues, ::AvgValues) = nothing
 
