@@ -96,11 +96,11 @@ FerriteAssembly.scatter!(::AvgValues, ::AvgValues) = nothing # No need to do any
 # The final functionality we need, is how to add the results from a local (per task) object
 # to the base object, and then reset the values in the local object to their initial values.
 function FerriteAssembly.gather!(base::AvgValues, task::AvgValues)
-    # Add the values
+    ## Add the values
     base.volume += task.volume
     base.u += task.u
     base.v += task.v
-    # Reset `task`'s values to zero
+    ## Reset `task`'s values to zero
     task.volume = zero(task.volume)
     task.u = zero(task.u)
     task.v = zero(task.v)
